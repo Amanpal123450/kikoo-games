@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- iOS Safari: keep the page in standalone-like mode so swipes don't
+       trigger Safari's native back/forward gestures. -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>Anas Surfers</title>
+  <!-- Lilita One — bouncy display Google Font for the Mesesilia wordmark -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      /* Block iOS long-press text selection and the callout/preview menu */
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      /* Kill the blue tap-flash highlight */
+      -webkit-tap-highlight-color: rgba(0,0,0,0);
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a0a1a;
+      /* Stop iOS pull-to-refresh and rubber-band scroll */
+      overscroll-behavior: none;
+      -webkit-overflow-scrolling: auto;
+      position: fixed;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      /* No browser pan/zoom/double-tap-to-zoom — input goes straight to JS */
+      touch-action: none;
+      -webkit-user-drag: none;
+    }
+
+    /* HUD Overlay */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 20px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #score {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 32px;
+      color: white;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+      text-align: center;
+    }
+    #distance {
+      font-family: 'Arial', sans-serif;
+      font-size: 18px;
+      color: #ffd700;
+      text-align: center;
+      margin-top: 4px;
+    }
+    #coins-display {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      font-family: 'Arial Black', sans-serif;
+      font-size: 24px;
+      color: #ffd700;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+    }
+
+    /* Parachute energy bar — top-left, just below the speed bar, horizontal */
+    #chute-energy {
+      position: absolute;
+      top: 95px;
+      left: 20px;
+      width: 160px;
+      font-family: 'Arial Black', sans-serif;
+      color: #ffffff;
+      text-shadow: 1px 1px 3px rgba(0,0,0,0.6);
+      pointer-events: none;
+      z-index: 12;
+    }
+    #chute-energy .label {
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: #b0d4f1;
+      transition: color 0.2s;
+      display: inline-block;
+    }
+    #chute-energy.empty .label,
+    #chute-energy.empty-flash .label {
+      color: #ff5a3c;
+    }
+    #chute-energy .recharge-text {
+      float: right;
+      font-size: 11px;
+      color: #00E5FF;
+      text-shadow: 0 0 6px rgba(0, 229, 255, 0.7);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    #chute-energy.recharging .recharge-text {
+      opacity: 1;
+      animation: chute-pulse 0.9s ease-in-out infinite;
+    }
+    @keyframes chute-pulse {
+      0%, 100% { opacity: 0.55; }
+      50%      { opacity: 1; }
+    }
+    #chute-energy .bar-container {
+      margin-top: 4px;
+      width: 100%;
+      height: 8px;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);
+      transition: box-shadow 0.2s;
+    }
+    #chute-energy.draining .bar-container {
+      box-shadow:
+        inset 0 1px 2px rgba(0,0,0,0.5),
+        0 0 10px rgba(255, 154, 60, 0.85);
+    }
+    #chute-energy.recharging .bar-container {
+      animation: chute-shimmer 1.2s ease-in-out infinite;
+    }
+    #chute-energy.empty-flash .bar-container {
+      animation: chute-empty 0.4s ease-in-out 2;
+    }
+    @keyframes chute-shimmer {
+      0%, 100% { box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 0 6px  rgba(0, 229, 255, 0.5); }
+      50%      { box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 0 14px rgba(0, 229, 255, 0.95); }
+    }
+    @keyframes chute-empty {
+      0%, 100% { box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 0 14px rgba(255,48,48,0.95); }
+      50%      { box-shadow: inset 0 1px 2px rgba(0,0,0,0.5); }
+    }
+    #chute-energy .bar-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #00E5FF 0%, #AA00FF 100%);
+      transform-origin: left;
+      transform: scaleX(1);
+      transition: transform 0.12s linear, background 0.2s;
+    }
+    #chute-energy.warning .bar-fill {
+      background: linear-gradient(90deg, #ffd23f 0%, #ff5a3c 100%);
+    }
+
+    /* Speed indicator */
+    #speed-meter {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      width: 160px;
+      font-family: 'Arial Black', sans-serif;
+      color: #ffffff;
+      text-shadow: 1px 1px 3px rgba(0,0,0,0.6);
+      pointer-events: none;
+      z-index: 12;
+    }
+    #speed-meter .label {
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: #b0d4f1;
+    }
+    #speed-meter .value {
+      font-size: 24px;
+      color: #ffffff;
+    }
+    #speed-meter .value .unit {
+      font-size: 12px;
+      color: #b0d4f1;
+      margin-left: 4px;
+    }
+    #speed-meter .bar {
+      margin-top: 4px;
+      width: 100%;
+      height: 8px;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);
+    }
+    #speed-meter .fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #4cd6ff 0%, #f5d65a 60%, #ff5a3c 100%);
+      transition: width 0.25s ease-out;
+      box-shadow: 0 0 8px rgba(255, 200, 80, 0.5);
+    }
+    #speed-meter.boost .fill {
+      box-shadow: 0 0 16px rgba(255, 90, 60, 0.9);
+    }
+
+    /* SPEED UP! flash */
+    #speed-up-flash {
+      position: absolute;
+      top: 38%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.6);
+      font-family: 'Arial Black', sans-serif;
+      font-size: 72px;
+      color: #fff;
+      letter-spacing: 6px;
+      text-shadow:
+        0 0 20px #ff5a3c,
+        0 0 40px #ff7a00,
+        4px 4px 0 #aa2a00;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 14;
+    }
+    #speed-up-flash.show {
+      animation: speed-up-pop 1.1s ease-out forwards;
+    }
+    @keyframes speed-up-pop {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+      20%  { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+      35%  { transform: translate(-50%, -50%) scale(0.95); }
+      55%  { transform: translate(-50%, -50%) scale(1.05); }
+      100% { opacity: 0; transform: translate(-50%, -55%) scale(1); }
+    }
+
+    /* Biome banner */
+    #biome-banner {
+      position: absolute;
+      top: 12%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Arial Black', sans-serif;
+      font-size: 22px;
+      letter-spacing: 6px;
+      color: #fff;
+      padding: 8px 26px;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 30px;
+      text-shadow: 1px 1px 3px rgba(0,0,0,0.6);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.5s, transform 0.5s;
+      z-index: 13;
+    }
+    #biome-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(8px);
+    }
+
+    /* Air Time HUD */
+    #air-time {
+      position: absolute;
+      top: 90px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.8);
+      font-family: 'Arial Black', sans-serif;
+      font-size: 28px;
+      color: #fff;
+      text-shadow:
+        0 0 10px #ffae42,
+        0 0 22px #ff7a00,
+        2px 2px 4px rgba(0,0,0,0.6);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 12;
+    }
+    #air-time.active {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+    #air-time .label {
+      font-size: 16px;
+      letter-spacing: 3px;
+      color: #ffd97a;
+      display: block;
+    }
+    #air-time .timer {
+      font-size: 36px;
+      color: #ffffff;
+      display: block;
+      margin-top: 2px;
+    }
+    #air-time .bonus {
+      font-size: 18px;
+      color: #ffd700;
+      display: block;
+      margin-top: 2px;
+    }
+
+    /* Bonus pop */
+    #bonus-pop {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      font-family: 'Arial Black', sans-serif;
+      font-size: 56px;
+      color: #ffd700;
+      text-shadow:
+        0 0 18px #ffae42,
+        0 0 30px #ff7a00,
+        3px 3px 0 #aa3700;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.4s, transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+      z-index: 13;
+    }
+    #bonus-pop.show {
+      opacity: 1;
+      transform: translate(-50%, -80%) scale(1);
+    }
+
+    /* Motion blur speed lines after a ramp landing */
+    #speed-lines {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s;
+      z-index: 11;
+      overflow: hidden;
+    }
+    #speed-lines.active { opacity: 1; }
+    #speed-lines .line {
+      position: absolute;
+      width: 140px;
+      height: 3px;
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.85) 50%, rgba(255,255,255,0) 100%);
+      filter: blur(1px);
+      animation: speed-line-streak 0.55s linear infinite;
+    }
+    @keyframes speed-line-streak {
+      0%   { transform: translateX(40vw); opacity: 0; }
+      15%  { opacity: 1; }
+      85%  { opacity: 1; }
+      100% { transform: translateX(-60vw); opacity: 0; }
+    }
+
+    /* Start Screen */
+    #start-screen {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      /* Default fallback (sprint sky). Real bg is the SVG layer below. */
+      background: linear-gradient(180deg, #87CEEB 0%, #E0F0FF 50%, #FFFFFF 100%);
+      z-index: 20;
+      transition: opacity 0.5s, background 0.4s ease;
+      overflow: hidden;
+    }
+    /* Mode-themed full-bleed SVG backgrounds. Both rendered always; CSS
+       opacity flips based on the .mode-* class on #start-screen. */
+    .mode-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+      z-index: 0;
+    }
+    .mode-bg svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #start-screen.mode-sprint #mode-bg-sprint { opacity: 1; }
+    #start-screen.mode-sprint #mode-bg-jana   { opacity: 0; }
+    #start-screen.mode-jana   #mode-bg-sprint { opacity: 0; }
+    #start-screen.mode-jana   #mode-bg-jana   { opacity: 1; }
+    /* Jana Bunny background tints the screen warm; override the body gradient. */
+    #start-screen.mode-jana {
+      background: linear-gradient(180deg, #FFB37D 0%, #FFD9A8 50%, #FFEFD8 100%);
+    }
+    /* Slow drift on the bg illustrations for life. */
+    @keyframes mode-bg-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+    @keyframes mode-bg-pulse { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
+    .mode-bg .float-slow { animation: mode-bg-bob 4.5s ease-in-out infinite; transform-origin: center; }
+    .mode-bg .float-fast { animation: mode-bg-bob 2.4s ease-in-out infinite; transform-origin: center; }
+
+    /* Mode toggle pill — two halves, sliding highlight. */
+    #mode-toggle {
+      position: relative;
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.55);
+      border: 2.5px solid #1a3a5c;
+      border-radius: 999px;
+      padding: 4px;
+      margin-bottom: 28px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+      z-index: 2;
+      pointer-events: all;
+    }
+    #mode-toggle .mode-opt {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 13px;
+      letter-spacing: 1px;
+      padding: 9px 22px;
+      color: #1a3a5c;
+      background: transparent;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      position: relative;
+      z-index: 2;
+      transition: color 0.25s ease;
+    }
+    #mode-toggle .mode-opt.active { color: #ffffff; }
+    #mode-toggle .mode-thumb {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      background: #ff6b35;
+      border-radius: 999px;
+      transition: transform 0.28s cubic-bezier(0.4, 1.4, 0.6, 1), background 0.25s ease;
+      z-index: 1;
+      box-shadow: 0 2px 6px rgba(255, 107, 53, 0.45);
+    }
+    #start-screen.mode-jana #mode-toggle .mode-thumb {
+      transform: translateX(100%);
+      background: #c2410c;
+      box-shadow: 0 2px 6px rgba(194, 65, 12, 0.45);
+    }
+
+    /* Make sure foreground flex-column content sits above the bg layer. */
+    #start-screen > h1,
+    #start-screen > p,
+    #start-screen > #mode-toggle,
+    #start-screen > #start-btn,
+    #start-screen > .settings-btn {
+      position: relative;
+      z-index: 2;
+    }
+    /* #loading and #studio-credit keep their own position:absolute +
+       left:50% + translateX(-50%) centering — only bump z-index so they
+       paint above the bg layer. */
+    #start-screen > #loading,
+    #start-screen > #studio-credit {
+      z-index: 2;
+    }
+    #start-screen h1 {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 48px;
+      color: #1a3a5c;
+      text-shadow: 3px 3px 0px #87CEEB;
+      margin-bottom: 20px;
+    }
+    #start-screen p {
+      font-family: 'Arial', sans-serif;
+      font-size: 18px;
+      color: #4a6a8c;
+      margin-bottom: 40px;
+    }
+    #start-btn {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 24px;
+      padding: 16px 48px;
+      background: #ff6b35;
+      color: white;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      pointer-events: all;
+      box-shadow: 0 4px 15px rgba(255,107,53,0.4);
+      transition: transform 0.2s;
+    }
+    #start-btn:hover { transform: scale(1.05); }
+    #start-btn:disabled {
+      background: #aaa;
+      cursor: not-allowed;
+      transform: none;
+      opacity: 0.7;
+    }
+
+    /* Game Over Screen */
+    #game-over {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.7);
+      z-index: 20;
+    }
+    /* Win Screen */
+    #win-screen {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(ellipse at center, rgba(255,200,80,0.25), rgba(0,0,0,0.85));
+      z-index: 22;
+    }
+    #win-screen h2 {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 56px;
+      letter-spacing: 4px;
+      color: #FFD700;
+      text-shadow: 0 0 18px #FFAE42, 0 0 32px #FF7A00, 4px 4px 0 #aa3700;
+      margin-bottom: 16px;
+    }
+    #win-stats {
+      font-family: 'Arial', sans-serif;
+      font-size: 22px;
+      color: #ffffff;
+      text-align: center;
+      line-height: 1.6;
+      margin-bottom: 8px;
+    }
+    #win-seed {
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      color: #b0d4f1;
+      margin-bottom: 30px;
+      letter-spacing: 1px;
+    }
+    #win-screen .win-buttons {
+      display: flex;
+      gap: 18px;
+    }
+    #win-screen button {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 18px;
+      padding: 14px 32px;
+      background: #ff6b35;
+      color: white;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      pointer-events: all;
+      box-shadow: 0 4px 14px rgba(255,107,53,0.45);
+    }
+    #win-screen #win-replay-btn {
+      background: #4ecdc4;
+      box-shadow: 0 4px 14px rgba(78,205,196,0.45);
+    }
+
+    /* Course progress bar (right side, vertically centered) */
+    #course-progress {
+      position: absolute;
+      right: 24px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 60px;
+      pointer-events: none;
+      font-family: 'Arial Black', sans-serif;
+      color: #ffffff;
+      text-shadow: 1px 1px 3px rgba(0,0,0,0.6);
+      z-index: 12;
+      text-align: center;
+    }
+    #course-progress .flag-top {
+      font-size: 20px;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    #course-progress .bar-wrap {
+      position: relative;
+      width: 12px;
+      height: 220px;
+      margin: 0 auto;
+      background: rgba(0,0,0,0.30);
+      border-radius: 8px;
+      overflow: visible;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.6);
+    }
+    #course-progress .bar-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: 8px;
+      background: linear-gradient(0deg, #00E5FF 0%, #FFD700 100%);
+      transform-origin: bottom;
+      transform: scaleY(0);
+      transition: transform 0.15s linear;
+    }
+    #course-progress .player-marker {
+      position: absolute;
+      left: -7px;
+      bottom: 0;
+      width: 26px;
+      height: 26px;
+      margin-bottom: -13px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #fff, #b0d4f1 60%, #2d2d44);
+      box-shadow: 0 0 10px rgba(255,255,255,0.6), 0 2px 4px rgba(0,0,0,0.5);
+      transition: bottom 0.15s linear;
+      z-index: 2;
+    }
+    /* Jana Bunny only — second marker for the AI rabbit's progress.
+       Hidden by default; JS sets display:block in jana_bunny mode.
+       Bright red so the rabbit's position reads instantly distinct
+       from the player's blue/white marker. */
+    #course-progress .rabbit-marker {
+      position: absolute;
+      left: 9px;
+      bottom: 0;
+      width: 22px;
+      height: 22px;
+      margin-bottom: -11px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #ffe4e4, #ff5050 55%, #c01010);
+      box-shadow: 0 0 10px rgba(255, 60, 60, 0.85), 0 2px 4px rgba(0,0,0,0.5);
+      transition: bottom 0.15s linear;
+      display: none;
+      z-index: 1;
+    }
+    #course-progress .rabbit-marker::after {
+      content: '';
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1a1a1a;
+      border-radius: 50%;
+    }
+    #course-progress .milestone {
+      position: absolute;
+      left: -4px;
+      width: 20px;
+      height: 2px;
+      background: rgba(255,255,255,0.55);
+      pointer-events: none;
+    }
+    #course-progress .milestone .ml {
+      position: absolute;
+      left: 24px;
+      top: -7px;
+      font-size: 9px;
+      letter-spacing: 1px;
+      color: #ffffff;
+      text-shadow: 1px 1px 2px rgba(0,0,0,0.7);
+      white-space: nowrap;
+    }
+    #course-progress .start-label {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: #b0d4f1;
+      margin-top: 6px;
+    }
+    #course-progress .remaining {
+      font-size: 11px;
+      color: #ffffff;
+      margin-top: 4px;
+    }
+
+    /* Hazard warning indicators */
+    .hazard-warn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%) scale(0.9);
+      font-size: 64px;
+      color: #ffae42;
+      text-shadow: 0 0 14px #ff7a00, 0 0 26px #ff5a3c, 2px 2px 4px rgba(0,0,0,0.6);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 14;
+    }
+    .hazard-warn.show {
+      animation: hazard-pulse 0.5s ease-in-out infinite;
+    }
+    #hazard-warn-left  { left: 20px;  }
+    #hazard-warn-right { right: 20px; }
+    @keyframes hazard-pulse {
+      0%, 100% { opacity: 0.5; transform: translateY(-50%) scale(0.85); }
+      50%      { opacity: 1;   transform: translateY(-50%) scale(1.1); }
+    }
+    .hazard-warn-center {
+      position: absolute;
+      top: 25%;
+      left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      font-family: 'Arial Black', sans-serif;
+      font-size: 32px;
+      letter-spacing: 4px;
+      color: #ff3a3a;
+      text-shadow: 0 0 14px #ff5a3c, 0 0 28px #ff0000, 2px 2px 4px rgba(0,0,0,0.7);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 14;
+    }
+    .hazard-warn-center.show {
+      animation: lowpass-pulse 0.45s ease-in-out infinite;
+    }
+    @keyframes lowpass-pulse {
+      0%, 100% { opacity: 0.55; transform: translateX(-50%) scale(0.95); }
+      50%      { opacity: 1;    transform: translateX(-50%) scale(1.1); }
+    }
+
+    #game-over h2 {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 42px;
+      color: white;
+      margin-bottom: 10px;
+    }
+    #final-score {
+      font-family: 'Arial', sans-serif;
+      font-size: 24px;
+      color: #ffd700;
+      margin-bottom: 30px;
+    }
+    #restart-btn {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 20px;
+      padding: 14px 40px;
+      background: #ff6b35;
+      color: white;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      pointer-events: all;
+    }
+    /* Sprint Run continue button — green to distinguish from PLAY AGAIN.
+       JS shows it only on Sprint deaths when a continue is still
+       available, and counts the visible 10s timer down on the label. */
+    #continue-btn {
+      display: none;
+      font-family: 'Arial Black', sans-serif;
+      font-size: 18px;
+      padding: 12px 32px;
+      background: #2ecc71;
+      color: white;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      pointer-events: all;
+      margin-bottom: 12px;
+      letter-spacing: 1px;
+      box-shadow: 0 0 18px rgba(46, 204, 113, 0.55);
+      animation: continue-pulse 1.2s ease-in-out infinite;
+    }
+    #continue-btn:hover { background: #27ae60; }
+    #continue-btn:disabled { background: #95a5a6; cursor: default; opacity: 0.7; }
+    @keyframes continue-pulse {
+      0%, 100% { transform: scale(1); }
+      50%      { transform: scale(1.04); }
+    }
+    /* Secondary action — used by MAIN MENU on game-over and win screens.
+       Visually quieter than the primary orange CTA so PLAY AGAIN stays
+       the dominant choice. */
+    .secondary-btn {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 16px;
+      padding: 10px 28px;
+      background: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      border-radius: 50px;
+      cursor: pointer;
+      pointer-events: all;
+      margin-top: 10px;
+      letter-spacing: 1px;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .secondary-btn:hover { background: rgba(255, 255, 255, 0.28); border-color: #ffffff; }
+
+    /* Loading */
+    #loading {
+      position: absolute;
+      /* Sits above #studio-credit (which is ~50px tall, bottom: 16px),
+         so the "Loading audio …%" / "Ready!" text never overlaps the
+         developer credit pill. */
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Arial', sans-serif;
+      color: #4a6a8c;
+      font-size: 14px;
+      z-index: 25;
+    }
+    /* Studio credit — two lines: "developed by" caption above a
+       Nintendo-style red pill containing the studio name. */
+    #studio-credit {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 25;
+      pointer-events: none;
+    }
+    #studio-credit .credit-by {
+      font-family: 'Arial', sans-serif;
+      color: #6a8eb5;
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: lowercase;
+      opacity: 0.9;
+    }
+    /* Nintendo-logo style pill rendered as inline SVG so the wordmark
+       can be knocked out of the fill (true transparent letters, not
+       just a colored fill). Pill body is a dark-gray vertical
+       gradient; an SVG mask punches the text out, so whatever sits
+       behind the pill (start-screen sky gradient) shows through.
+       Black outline is drawn as a separate stroked rect on top. */
+    #studio-credit .studio-pill-svg {
+      display: block;
+      height: 36px;
+      width: auto;
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.35));
+    }
+
+    /* ── Settings overlay ───────────────────────────────── */
+    .settings-btn {
+      display: inline-block;
+      margin-top: 14px;
+      font-family: 'Arial Black', sans-serif;
+      font-size: 14px;
+      padding: 9px 22px;
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+      border: 1.5px solid rgba(255,255,255,0.4);
+      border-radius: 50px;
+      cursor: pointer;
+      pointer-events: all;
+      letter-spacing: 0.5px;
+    }
+    .settings-btn:hover { background: rgba(255,255,255,0.25); }
+    /* Start (loading) screen variant — solid blue background */
+    #start-screen .settings-btn {
+      background: #2f6fe0;
+      border-color: #5a91f0;
+    }
+    #start-screen .settings-btn:hover { background: #3d80f5; }
+    #settings-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 18, 38, 0.78);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    #settings-overlay .panel {
+      background: linear-gradient(180deg, #1a2c4a, #0d1b30);
+      border: 1px solid #3b5a8a;
+      border-radius: 18px;
+      padding: 26px 30px 22px;
+      width: 380px;
+      max-width: 90vw;
+      max-height: 85vh;
+      overflow-y: auto;
+      color: #e6efff;
+      font-family: Arial, sans-serif;
+      box-shadow: 0 30px 60px rgba(0,0,0,0.6);
+    }
+    #settings-overlay h2 {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 22px;
+      color: #ffd23f;
+      margin: 0 0 16px;
+      text-align: center;
+      letter-spacing: 2px;
+    }
+    #settings-overlay .section-title {
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      color: #6f9ad8;
+      text-transform: uppercase;
+      margin: 18px 0 6px;
+      border-bottom: 1px solid #2a4670;
+      padding-bottom: 4px;
+    }
+    #settings-overlay .setting {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      font-size: 14px;
+    }
+    #settings-overlay .setting label { flex: 1; }
+    #settings-overlay .slider-val {
+      min-width: 48px;
+      text-align: right;
+      color: #9ec5ff;
+      font-variant-numeric: tabular-nums;
+    }
+    #settings-overlay input[type="range"] { flex: 1.2; }
+    #settings-overlay .keybinds {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      margin: 6px 0 4px;
+    }
+    #settings-overlay .kb {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+    }
+    #settings-overlay .key-btn {
+      padding: 6px 10px;
+      background: #25406b;
+      color: #fff;
+      border: 1px solid #3b5a8a;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: monospace;
+      font-size: 13px;
+      min-width: 80px;
+      text-align: center;
+    }
+    #settings-overlay .key-btn:hover { background: #2f548b; }
+    #settings-overlay .touch-scheme {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #2a4670;
+    }
+    #settings-overlay .touch-scheme .ts-label {
+      font-size: 12px;
+      color: #6f9ad8;
+      margin-bottom: 6px;
+      letter-spacing: 0.5px;
+    }
+    #settings-overlay .touch-scheme .ts-opt {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 0;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    #settings-overlay .touch-scheme .ts-opt input { flex: none; }
+    #settings-overlay .settings-buttons {
+      display: flex;
+      gap: 10px;
+      margin-top: 22px;
+    }
+    #settings-overlay .settings-buttons button {
+      flex: 1;
+      padding: 11px 0;
+      font-family: 'Arial Black', sans-serif;
+      font-size: 14px;
+      letter-spacing: 1px;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+    }
+    #settings-reset { background: #444; color: #eee; }
+    #settings-close { background: #ff6b35; color: #fff; }
+
+    /* Jana Bunny race countdown — big centered text, fades each second. */
+    #countdown-overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 30;
+    }
+    #countdown-overlay.show { display: flex; }
+    #countdown-overlay .num {
+      font-family: 'Arial Black', sans-serif;
+      font-size: 220px;
+      color: #ffffff;
+      letter-spacing: 4px;
+      text-shadow:
+        0 0 20px #ff6b35,
+        0 0 60px #ff6b35,
+        4px 4px 0 #c2410c,
+        8px 8px 30px rgba(0,0,0,0.5);
+      animation: cd-pop 1s ease-out forwards;
+    }
+    #countdown-overlay .num.go {
+      font-size: 180px;
+      color: #ffd97a;
+      text-shadow:
+        0 0 30px #ffffff,
+        0 0 80px #ffd97a,
+        4px 4px 0 #c2410c,
+        8px 8px 30px rgba(0,0,0,0.5);
+    }
+    @keyframes cd-pop {
+      0%   { opacity: 0; transform: scale(0.4); }
+      20%  { opacity: 1; transform: scale(1.25); }
+      35%  { transform: scale(0.95); }
+      55%  { transform: scale(1.05); }
+      85%  { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.6); }
+    }
+
+    /* Mobile-only on-screen jump button. Hidden by default; shown only on
+       touch-only devices (no hover, coarse pointer) — covers iOS Safari and
+       Android Chrome but not desktops/laptops, even ones with touchscreens
+       that also have a mouse. */
+    #mobile-jump-btn {
+      display: none;
+      position: fixed;
+      left: 24px;
+      bottom: 24px;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.7);
+      background: rgba(255, 107, 53, 0.4);   /* 40% transparency */
+      color: rgba(255, 255, 255, 0.9);
+      font-family: 'Arial Black', sans-serif;
+      font-size: 16px;
+      letter-spacing: 1px;
+      text-align: center;
+      line-height: 1;
+      padding: 0;
+      cursor: pointer;
+      z-index: 50;
+      pointer-events: auto;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: rgba(0,0,0,0);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    }
+    #mobile-jump-btn:active {
+      background: rgba(255, 107, 53, 0.7);
+      transform: scale(0.94);
+    }
+    #mobile-jump-btn .icon {
+      display: block;
+      line-height: 1;
+      margin-bottom: 2px;
+    }
+    #mobile-jump-btn .icon-jump      { font-size: 36px; }
+    #mobile-jump-btn .icon-parachute { font-size: 38px; display: none; }
+    #mobile-jump-btn .label {
+      display: block;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+    }
+    /* Airborne mode: blue tint + parachute glyph instead of the up-arrow */
+    #mobile-jump-btn.parachute-mode {
+      background: rgba(80, 160, 255, 0.4);
+      border-color: rgba(255, 255, 255, 0.85);
+    }
+    #mobile-jump-btn.parachute-mode:active {
+      background: rgba(80, 160, 255, 0.75);
+    }
+    #mobile-jump-btn.parachute-mode .icon-jump      { display: none; }
+    #mobile-jump-btn.parachute-mode .icon-parachute { display: block; }
+    /* Only render on touch-only devices AND only while the game is in
+       its active 'playing' state. Class .game-active is toggled by the
+       game loop in _updateMobileJumpButton(). */
+    @media (hover: none) and (pointer: coarse) {
+      #mobile-jump-btn.game-active { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Jana Bunny race countdown overlay (3 → 2 → 1 → GO!) -->
+  <div id="countdown-overlay" aria-hidden="true">
+    <div class="num">3</div>
+  </div>
+
+  <!-- Mobile-only jump button (CSS hides it on desktop) -->
+  <button id="mobile-jump-btn" type="button" aria-label="Jump">
+    <span class="icon icon-jump">&#x25B2;</span>
+    <span class="icon icon-parachute">&#x1FA82;</span>
+    <span class="label">JUMP</span>
+  </button>
+
+  <!-- HUD -->
+  <div id="hud" style="display:none;">
+    <div id="score">0</div>
+    <div id="distance">0m</div>
+    <div id="coins-display">0</div>
+    <div id="speed-meter">
+      <div class="label">SPEED</div>
+      <div class="value"><span class="num">0</span><span class="unit">u/s</span></div>
+      <div class="bar"><div class="fill"></div></div>
+    </div>
+    <div id="speed-up-flash">SPEED UP!</div>
+    <div id="biome-banner"></div>
+    <div id="air-time">
+      <span class="label">AIR TIME</span>
+      <span class="timer">0.00s</span>
+      <span class="bonus">+0</span>
+    </div>
+    <div id="bonus-pop"></div>
+    <div id="speed-lines"></div>
+    <div id="chute-energy">
+      <div class="label">CHUTE</div>
+      <div class="bar-container">
+        <div class="bar-fill"></div>
+      </div>
+      <div class="recharge-text">+15/s</div>
+    </div>
+    <div id="hazard-warn-left" class="hazard-warn">⚠</div>
+    <div id="hazard-warn-right" class="hazard-warn">⚠</div>
+    <div id="hazard-warn-center" class="hazard-warn-center">! WARNING — LOW PASS !</div>
+  </div>
+
+  <!-- Course progress bar — sibling of #hud (NOT inside it) so its
+       top: 50% resolves against the viewport, not the HUD's auto-height
+       wrapper. JS toggles display in sync with #hud. -->
+  <div id="course-progress" style="display:none;">
+    <div class="flag-top">🏁</div>
+    <div class="bar-wrap">
+      <div class="bar-fill"></div>
+      <div class="player-marker"></div>
+      <div class="rabbit-marker" aria-label="Rabbit position"></div>
+    </div>
+    <div class="start-label">START</div>
+    <div class="remaining">2000m left</div>
+  </div>
+
+  <!-- Start Screen -->
+  <div id="start-screen" class="mode-sprint">
+    <!-- Sprint Run themed background: snowy slope, penguin riding the ramp -->
+    <div class="mode-bg" id="mode-bg-sprint" aria-hidden="true">
+      <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="bgSkySprint" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#87CEEB" />
+            <stop offset="60%" stop-color="#E0F0FF" />
+            <stop offset="100%" stop-color="#FFFFFF" />
+          </linearGradient>
+        </defs>
+        <rect width="800" height="500" fill="url(#bgSkySprint)" />
+        <!-- Distant clouds -->
+        <g fill="#ffffff" opacity="0.85">
+          <ellipse cx="120" cy="80" rx="55" ry="18" />
+          <ellipse cx="160" cy="70" rx="40" ry="14" />
+          <ellipse cx="650" cy="110" rx="65" ry="20" />
+          <ellipse cx="700" cy="100" rx="42" ry="14" />
+          <ellipse cx="400" cy="60"  rx="50" ry="16" />
+        </g>
+        <!-- Distant snow mountains -->
+        <polygon points="0,330 120,210 240,300 360,180 500,290 660,200 800,310 800,500 0,500"
+                 fill="#cfe2f3" />
+        <polygon points="0,360 100,260 230,340 380,240 530,330 680,250 800,340 800,500 0,500"
+                 fill="#a8c8e0" />
+        <!-- Ramp / slider -->
+        <g transform="translate(380, 340)">
+          <polygon points="0,80 240,80 240,40 80,80" fill="#5a3a1a" />
+          <polygon points="0,80 240,80 240,60 60,80" fill="#3d2812" opacity="0.6" />
+          <!-- Snow on ramp top -->
+          <polygon points="80,80 240,40 240,46 95,80" fill="#ffffff" />
+        </g>
+        <!-- Penguin mid-jump above the ramp -->
+        <g class="float-fast" transform="translate(380, 240)">
+          <!-- Body -->
+          <ellipse cx="0" cy="20" rx="34" ry="44" fill="#1a1a1a" />
+          <!-- Belly -->
+          <ellipse cx="0" cy="28" rx="22" ry="34" fill="#ffffff" />
+          <!-- Head -->
+          <circle cx="0" cy="-22" r="22" fill="#1a1a1a" />
+          <!-- Eyes -->
+          <circle cx="-7" cy="-25" r="3" fill="#ffffff" />
+          <circle cx="7" cy="-25" r="3" fill="#ffffff" />
+          <circle cx="-7" cy="-25" r="1.6" fill="#000" />
+          <circle cx="7" cy="-25" r="1.6" fill="#000" />
+          <!-- Beak -->
+          <polygon points="-5,-15 5,-15 0,-7" fill="#ff9a3c" />
+          <!-- Wings out (jumping pose) -->
+          <ellipse cx="-30" cy="10" rx="10" ry="22" fill="#1a1a1a" transform="rotate(-25 -30 10)" />
+          <ellipse cx="30" cy="10" rx="10" ry="22" fill="#1a1a1a" transform="rotate(25 30 10)" />
+          <!-- Feet -->
+          <ellipse cx="-10" cy="60" rx="9" ry="5" fill="#ff9a3c" />
+          <ellipse cx="10" cy="60" rx="9" ry="5" fill="#ff9a3c" />
+        </g>
+        <!-- Speed motion lines behind the penguin -->
+        <g stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.7">
+          <line x1="270" y1="240" x2="320" y2="240" />
+          <line x1="280" y1="260" x2="335" y2="260" />
+          <line x1="300" y1="220" x2="345" y2="220" />
+        </g>
+        <!-- A few snowflakes -->
+        <g fill="#ffffff" opacity="0.7">
+          <circle class="float-slow" cx="100" cy="160" r="3" />
+          <circle class="float-fast" cx="220" cy="140" r="2" />
+          <circle class="float-slow" cx="560" cy="180" r="3" />
+          <circle class="float-fast" cx="720" cy="155" r="2" />
+        </g>
+      </svg>
+    </div>
+    <!-- Jana Bunny themed background: warm-sky city, building with hole, rabbit mid-leap -->
+    <div class="mode-bg" id="mode-bg-jana" aria-hidden="true">
+      <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="bgSkyJana" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#FFB37D" />
+            <stop offset="55%" stop-color="#FFD9A8" />
+            <stop offset="100%" stop-color="#FFEFD8" />
+          </linearGradient>
+        </defs>
+        <rect width="800" height="500" fill="url(#bgSkyJana)" />
+        <!-- Sun -->
+        <circle cx="640" cy="120" r="48" fill="#fff5d6" opacity="0.9" />
+        <circle cx="640" cy="120" r="35" fill="#ffd97a" />
+        <!-- Skyline silhouette buildings (back row) -->
+        <g fill="#7d4a8c" opacity="0.6">
+          <rect x="40"  y="280" width="60"  height="220" />
+          <rect x="120" y="240" width="80"  height="260" />
+          <rect x="700" y="270" width="60"  height="230" />
+          <rect x="620" y="250" width="60"  height="250" />
+        </g>
+        <!-- Mid-rise with the iconic middle hole (where rabbit jumps through) -->
+        <g transform="translate(280, 200)">
+          <!-- Body -->
+          <rect x="0" y="0" width="240" height="300" fill="#5a3470" />
+          <!-- Top trim -->
+          <rect x="-10" y="-12" width="260" height="14" fill="#3f2453" />
+          <!-- Side highlight -->
+          <rect x="0" y="0" width="14" height="300" fill="#7a4a8e" opacity="0.7" />
+          <!-- The HOLE — circular opening through the middle -->
+          <ellipse cx="120" cy="120" rx="55" ry="42" fill="#FFD9A8" />
+          <ellipse cx="120" cy="120" rx="55" ry="42" fill="none" stroke="#3f2453" stroke-width="3" />
+          <!-- Window grid (avoiding the hole area) -->
+          <g fill="#ffd97a" opacity="0.85">
+            <rect x="20"  y="20" width="14" height="20" />
+            <rect x="50"  y="20" width="14" height="20" />
+            <rect x="180" y="20" width="14" height="20" />
+            <rect x="210" y="20" width="14" height="20" />
+            <rect x="20"  y="200" width="14" height="20" />
+            <rect x="50"  y="200" width="14" height="20" />
+            <rect x="180" y="200" width="14" height="20" />
+            <rect x="210" y="200" width="14" height="20" />
+            <rect x="20"  y="240" width="14" height="20" />
+            <rect x="50"  y="240" width="14" height="20" />
+            <rect x="180" y="240" width="14" height="20" />
+            <rect x="210" y="240" width="14" height="20" />
+          </g>
+        </g>
+        <!-- Ground/road strip at bottom -->
+        <rect x="0" y="450" width="800" height="50" fill="#3d2812" />
+        <g stroke="#ffd97a" stroke-width="4" stroke-dasharray="20 18" opacity="0.85">
+          <line x1="0" y1="475" x2="800" y2="475" />
+        </g>
+        <!-- Rabbit mid-leap THROUGH the hole -->
+        <g class="float-fast" transform="translate(400, 320)">
+          <!-- Body (tilted forward as if leaping) -->
+          <ellipse cx="0" cy="0" rx="36" ry="22" fill="#ffffff" transform="rotate(-12)" />
+          <!-- Belly highlight -->
+          <ellipse cx="-2" cy="6" rx="26" ry="13" fill="#fff5e8" transform="rotate(-12)" />
+          <!-- Head -->
+          <circle cx="28" cy="-12" r="18" fill="#ffffff" />
+          <!-- Long ears (one up, one slightly back from the wind) -->
+          <ellipse cx="22" cy="-36" rx="5" ry="20" fill="#ffffff" transform="rotate(-15 22 -36)" />
+          <ellipse cx="32" cy="-36" rx="5" ry="20" fill="#ffffff" transform="rotate(5 32 -36)" />
+          <ellipse cx="22" cy="-34" rx="2.5" ry="14" fill="#ffb3c1" transform="rotate(-15 22 -34)" />
+          <ellipse cx="32" cy="-34" rx="2.5" ry="14" fill="#ffb3c1" transform="rotate(5 32 -34)" />
+          <!-- Eye -->
+          <circle cx="34" cy="-14" r="3" fill="#1a1a1a" />
+          <circle cx="35" cy="-15" r="1" fill="#ffffff" />
+          <!-- Nose -->
+          <ellipse cx="44" cy="-9" rx="2" ry="1.5" fill="#ff7f9c" />
+          <!-- Front paws tucked -->
+          <ellipse cx="20" cy="14" rx="6" ry="9" fill="#ffffff" transform="rotate(-30 20 14)" />
+          <!-- Back legs streamlined -->
+          <ellipse cx="-22" cy="14" rx="14" ry="8" fill="#ffffff" transform="rotate(-12)" />
+          <!-- Tail (cotton ball) -->
+          <circle cx="-36" cy="-2" r="7" fill="#ffffff" />
+        </g>
+        <!-- Speed motion arcs trailing the rabbit -->
+        <g stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.75" fill="none">
+          <path d="M 320 310 Q 350 305 360 320" />
+          <path d="M 310 330 Q 345 325 360 340" />
+          <path d="M 305 290 Q 340 285 360 300" />
+        </g>
+        <!-- A coin floating mid-air near the rabbit -->
+        <g class="float-slow" transform="translate(470, 280)">
+          <circle r="11" fill="#ffd97a" stroke="#c2410c" stroke-width="2" />
+          <text text-anchor="middle" y="4" font-family="Arial Black, sans-serif" font-size="13" fill="#c2410c">$</text>
+        </g>
+      </svg>
+    </div>
+
+    <h1>Anas Surfers</h1>
+    <p>Swipe or use arrow keys to dodge obstacles!</p>
+
+    <!-- Mode toggle pill (Sprint Run / Jana Bunny) -->
+    <div id="mode-toggle" role="tablist" aria-label="Game mode">
+      <div class="mode-thumb"></div>
+      <button class="mode-opt active" data-mode="sprint" type="button">SPRINT RUN</button>
+      <button class="mode-opt" data-mode="jana_bunny" type="button">JANA BUNNY</button>
+    </div>
+
+    <button id="start-btn">PLAY</button>
+    <button class="open-settings settings-btn">⚙ SETTINGS</button>
+    <div id="loading">Loading assets...</div>
+    <div id="studio-credit">
+      <span class="credit-by">developed by</span>
+      <svg class="studio-pill-svg" viewBox="0 0 175 50" xmlns="http://www.w3.org/2000/svg" aria-label="Mesesilia">
+        <defs>
+          <linearGradient id="pillGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#5a5a5a" />
+            <stop offset="55%" stop-color="#363636" />
+            <stop offset="100%" stop-color="#1a1a1a" />
+          </linearGradient>
+          <mask id="pillTextMask" maskUnits="userSpaceOnUse" x="0" y="0" width="175" height="50">
+            <rect width="175" height="50" fill="white" />
+            <text x="87.5" y="34" text-anchor="middle"
+                  font-family="'Lilita One', 'Helvetica Rounded', 'Nunito', sans-serif"
+                  font-size="24" fill="black">Mesesilia<tspan font-size="11" dy="-8">®</tspan></text>
+          </mask>
+        </defs>
+        <!-- Filled pill with text knocked out -->
+        <rect x="2" y="2" width="171" height="46" rx="23"
+              fill="url(#pillGrad)" mask="url(#pillTextMask)" />
+        <!-- Black outline (drawn on top, no mask) -->
+        <rect x="2" y="2" width="171" height="46" rx="23"
+              fill="none" stroke="#000" stroke-width="2.5" />
+      </svg>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="game-over">
+    <h2 id="game-over-title">Game Over!</h2>
+    <div id="final-score"></div>
+    <!-- Sprint Run only: one-shot CONTINUE that resumes at the death
+         spot. Hidden in Jana Bunny mode and after the 10s timer
+         expires (or after a continue is consumed for the session). -->
+    <button id="continue-btn">CONTINUE (10)</button>
+    <button id="restart-btn">PLAY AGAIN</button>
+    <button id="main-menu-btn" class="secondary-btn">MAIN MENU</button>
+  </div>
+
+  <!-- Win Screen -->
+  <div id="win-screen">
+    <h2>COURSE COMPLETE!</h2>
+    <div id="win-stats"></div>
+    <div id="win-seed"></div>
+    <div class="win-buttons">
+      <button id="win-new-btn">PLAY AGAIN</button>
+      <button id="win-replay-btn">REPLAY MAP</button>
+      <button id="win-main-menu-btn" class="secondary-btn">MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- Settings Overlay -->
+  <div id="settings-overlay">
+    <div class="panel">
+      <h2>SETTINGS</h2>
+
+      <div class="section-title">AUDIO</div>
+      <div class="setting">
+        <label for="setting-music-on">Background music</label>
+        <input type="checkbox" id="setting-music-on">
+      </div>
+      <div class="setting">
+        <label for="setting-sfx-on">Sound effects</label>
+        <input type="checkbox" id="setting-sfx-on">
+      </div>
+      <div class="setting">
+        <label for="setting-music-vol">Music volume</label>
+        <input type="range" id="setting-music-vol" min="0" max="100" step="5" value="55">
+        <span class="slider-val" id="music-vol-val">55%</span>
+      </div>
+
+      <div class="section-title">CONTROLS</div>
+      <div class="setting">
+        <label for="setting-swap-lr">Swap Left / Right</label>
+        <input type="checkbox" id="setting-swap-lr">
+      </div>
+      <div class="keybinds">
+        <div class="kb"><span>Left</span> <button class="key-btn" data-action="left">—</button></div>
+        <div class="kb"><span>Right</span> <button class="key-btn" data-action="right">—</button></div>
+        <div class="kb"><span>Jump</span> <button class="key-btn" data-action="jump">—</button></div>
+        <div class="kb"><span>Duck</span> <button class="key-btn" data-action="duck">—</button></div>
+      </div>
+
+      <!-- Mobile-only — JS toggles display:block when running on touch devices -->
+      <div id="touch-scheme-row" class="touch-scheme" style="display:none;">
+        <div class="ts-label">Mobile gesture for jump</div>
+        <label class="ts-opt">
+          <input type="radio" name="touch-scheme" value="tap">
+          <span><b>Tap</b> = jump · <b>Tap & hold</b> = double jump</span>
+        </label>
+        <label class="ts-opt">
+          <input type="radio" name="touch-scheme" value="swipe">
+          <span><b>Swipe up</b> = jump · <b>Swipe up & hold</b> = double jump</span>
+        </label>
+        <label class="ts-opt">
+          <input type="radio" name="touch-scheme" value="hold">
+          <span><b>Hold</b> = jump · <b>Swipe up</b> = double jump</span>
+        </label>
+      </div>
+
+      <div class="section-title">CAMERA</div>
+      <div class="setting">
+        <label for="setting-fp">First-person view</label>
+        <input type="checkbox" id="setting-fp">
+      </div>
+      <div class="setting">
+        <label for="setting-cam-dist">Distance (3rd person)</label>
+        <input type="range" id="setting-cam-dist" min="0.5" max="2.0" step="0.05" value="1.0">
+        <span class="slider-val" id="cam-dist-val">1.00x</span>
+      </div>
+
+      <div class="settings-buttons">
+        <button id="settings-reset">RESET</button>
+        <button id="settings-close">DONE</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

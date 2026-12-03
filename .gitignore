@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.vercel/
+.vite/
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+
+pipe-connect-source.txt
+chess-masters-source.txt

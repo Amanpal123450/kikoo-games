@@ -1,0 +1,25 @@
+{
+    "name": "chess-masters-local",
+    "private": true,
+    "version": "1.0.0",
+    "type": "module",
+    "scripts": {
+        "dev": "vite --host 127.0.0.1 --port 3014 --strictPort",
+        "build": "vite build",
+        "preview": "vite preview --host 127.0.0.1 --port 3012 --strictPort",
+        "postinstall": "node scripts/chess-masters-game.mjs",
+        "predev": "node scripts/chess-masters-game.mjs",
+        "prebuild": "node scripts/chess-masters-game.mjs"
+    },
+    "dependencies": {
+        "nayan-games": "file:./vendor/nayan-games.tgz",
+        "nayan-ui": "1.0.0-beta.9",
+        "react": "19.3.0",
+        "react-dom": "19.3.0"
+    },
+    "devDependencies": {
+        "acorn": "^8.19.0",
+        "acorn-walk": "^8.3.5",
+        "vite": "^8.3.4"
+    }
+}
